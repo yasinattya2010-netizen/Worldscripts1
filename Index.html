@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>World Core</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{
+  margin:0;
+  font-family:'Orbitron',sans-serif;
+  background:radial-gradient(circle at top,#0a0f2c,#050510 60%,#000);
+  color:white;
+}
+header{
+  text-align:center;
+  padding:40px;
+  position:relative;
+}
+.owner-btn{
+  position:absolute;
+  right:20px;
+  top:20px;
+  padding:6px 14px;
+  border:none;
+  border-radius:20px;
+  background:linear-gradient(90deg,#00f0ff,#8a2be2);
+  color:white;
+  cursor:pointer;
+  font-size:12px;
+}
+.visitor-box{
+  position:absolute;
+  left:20px;
+  top:20px;
+  font-size:13px;
+  background:rgba(255,255,255,0.08);
+  padding:6px 12px;
+  border-radius:20px;
+}
+.container{
+  width:90%;
+  max-width:900px;
+  margin:auto;
+}
+.card{
+  background:rgba(255,255,255,0.05);
+  padding:20px;
+  border-radius:15px;
+  margin-bottom:25px;
+  box-shadow:0 0 20px rgba(0,240,255,0.2);
+}
+.status{
+  padding:5px 12px;
+  border-radius:15px;
+  font-size:12px;
+}
+.working{ background:#00c853; }
+.patched{ background:#d50000; }
+pre{
+  background:black;
+  padding:12px;
+  border-radius:10px;
+  overflow-x:auto;
+}
+.owner-panel{
+  display:none;
+  background:rgba(255,255,255,0.05);
+  padding:20px;
+  border-radius:15px;
+  margin-bottom:30px;
+}
+input, textarea, select{
+  width:100%;
+  margin-top:8px;
+  margin-bottom:10px;
+  padding:8px;
+  border-radius:8px;
+  border:none;
+}
+button{
+  margin-top:8px;
+  padding:8px 14px;
+  border:none;
+  border-radius:8px;
+  background:linear-gradient(90deg,#00f0ff,#8a2be2);
+  color:white;
+  cursor:pointer;
+}
+</style>
+</head>
+<body>
+
+<header>
+<h1>World Core</h1>
+<div class="visitor-box">
+Visitors: <span id="visitorCount">0</span>
+</div>
+<button class="owner-btn" onclick="loginOwner()">OWNER</button>
+</header>
+
+<div class="container">
+
+<div class="owner-panel" id="ownerPanel">
+<h3>Owner Control Panel</h3>
+<input type="text" id="newTitle" placeholder="Script Title">
+<textarea id="newScript" placeholder="Write script here"></textarea>
+<select id="newStatus">
+<option value="working">Working</option>
+<option value="patched">Patched</option>
+</select>
+<button onclick="addScript()">Add Script</button>
+</div>
+
+<div id="scriptsContainer"></div>
+
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+import { getFirestore, collection, addDoc, onSnapshot, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp, increment, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+// =====================
+// ✅ ضع هنا الكود الخاص بك من Firebase
+// =====================
+const firebaseConfig = {
+  apiKey: "AIzaSyA5tqUxDE8jnMUGLKMp701gihRbprUule0",
+  authDomain: "worldscript-4ad3c.firebaseapp.com",
+  projectId: "worldscript-4ad3c",
+  storageBucket: "worldscript-4ad3c.firebasestorage.app",
+  messagingSenderId: "456286797473",
+  appId: "1:456286797473:web:cb4dda9df8520f720a3ae0"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+// =====================
+// 🔹 المتغيرات
+let ownerMode=false;
+
+// حماية بسيطة ضد HTML
+function escapeHTML(str){
+  return str.replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]);
+}
+
+// =====================
+// 🔹 Owner Login
+window.loginOwner = async function(){
+  const email=prompt("Owner Email:");
+  const pass=prompt("Password:");
+  try{
+    await signInWithEmailAndPassword(auth,email,pass);
+  }catch{
+    alert("Wrong Login");
+  }
+}
+
+onAuthStateChanged(auth,user=>{
+  if(user){
+    ownerMode=true;
+    document.getElementById("ownerPanel").style.display="block";
+  }
+});
+
+// =====================
+// 🔹 Scripts
+const scriptsRef=collection(db,"scripts");
+const q=query(scriptsRef,orderBy("createdAt","desc"));
+
+onSnapshot(q,snapshot=>{
+  const container=document.getElementById("scriptsContainer");
+  container.innerHTML="";
+  snapshot.forEach(docSnap=>{
+    const s=docSnap.data();
+    const id=docSnap.id;
+    const card=document.createElement("div");
+    card.className="card";
+    card.innerHTML=`
+      <h2>${escapeHTML(s.title)}</h2>
+      <span class="status ${s.status}">${s.status}</span>
+      <pre>${escapeHTML(s.code)}</pre>
+      ${ownerMode?`
+        <button onclick="editScript('${id}')">Edit</button>
+        <button onclick="deleteScript('${id}')">Delete</button>
+      `:""}
+    `;
+    container.appendChild(card);
+  });
+});
+
+window.addScript=async function(){
+  const title=document.getElementById("newTitle").value.trim();
+  const code=document.getElementById("newScript").value.trim();
+  const status=document.getElementById("newStatus").value;
+  if(!title||!code) return alert("Fill all fields");
+  await addDoc(scriptsRef,{title,code,status,createdAt:serverTimestamp()});
+  document.getElementById("newTitle").value="";
+  document.getElementById("newScript").value="";
+}
+
+window.editScript=async function(id){
+  const newCode=prompt("Edit Script:");
+  const newStatus=prompt("Status (working/patched):");
+  if(!newCode) return;
+  await updateDoc(doc(db,"scripts",id),{
+    code:newCode,
+    status:newStatus==="patched"?"patched":"working"
+  });
+}
+
+window.deleteScript=async function(id){
+  if(confirm("Delete Script?")){
+    await deleteDoc(doc(db,"scripts",id));
+  }
+}
+
+// =====================
+// 🔹 Visitors Counter
+const statsRef=doc(db,"stats","visitors");
+async function increaseVisitor(){
+  const docSnap=await getDoc(statsRef);
+  if(!docSnap.exists()){
+    await setDoc(statsRef,{count:1});
+  }else{
+    await updateDoc(statsRef,{count:increment(1)});
+  }
+}
+
+onSnapshot(statsRef,(docSnap)=>{
+  if(docSnap.exists()){
+    document.getElementById("visitorCount").innerText=docSnap.data().count;
+  }
+});
+
+increaseVisitor();
+
+</script>
+</body>
+</html>
